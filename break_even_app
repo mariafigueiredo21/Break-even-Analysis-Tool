@@ -1,0 +1,475 @@
+"""
+-----------------------------------------------------------------------
+BREAK-EVEN ANALYSIS – INTERACTIVE DESKTOP TOOL (Tkinter, Notion Style)
+Author: Maria Figueiredo
+Design: Glass Light (Notion-inspired) UI
+-----------------------------------------------------------------------
+
+INTRODUCTION
+------------
+This interactive Break-even Analysis Tool was created to bring financial 
+decision-making closer to real-world daily operations. Break-even, margin 
+of safety, and cost-volume-profit relationships are among the most 
+important analytical foundations used in management control, corporate 
+finance, and operational strategy.
+
+In day-to-day business settings, managers constantly ask:
+• "How many units do we need to sell to avoid losses?"
+• "What happens to our profit if price changes?"
+• "How risky is our current operations level?"
+• "What is our safety margin against downturns?"
+• "How sensitive is profit to fluctuations in cost or demand?"
+
+This tool answers those questions visually and interactively.
+
+VALUE FOR COMPANIES
+-------------------
+Break-even analysis is essential in:
+• Pricing decisions  
+• Product launches  
+• Cost control  
+• Budget planning  
+• Capacity management  
+• Profit forecasting  
+• Evaluating operational risk  
+• Investment decisions  
+
+Managers who understand these relationships can make faster and more 
+accurate strategic decisions.
+
+VALUE FOR INDIVIDUALS
+----------------------
+Workers, analysts, and entrepreneurs benefit too:
+• Helps understand how profits really work  
+• Strengthens business intuition  
+• Improves financial and managerial reasoning  
+• Supports negotiation with suppliers or internal departments  
+• Builds stronger budgeting skills  
+
+This desktop tool is lightweight, accessible, and easy to share.  
+No databases, no complex installation — plug-and-play.
+
+-----------------------------------------------------------------------
+"""
+
+import tkinter as tk
+from tkinter import ttk
+import ttkbootstrap as tb
+
+import matplotlib
+matplotlib.use("TkAgg")
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+
+import numpy as np
+
+#SIMPLE UNIVERSAL TOOLTIP (NO DEPENDENCIES)
+class Tooltip:
+    def __init__(self, widget, text):
+        self.widget = widget
+        self.text = text
+        self.tipwindow = None
+        widget.bind("<Enter>", self.show_tip)
+        widget.bind("<Leave>", self.hide_tip)
+
+    def show_tip(self, event=None):
+        if self.tipwindow:
+            return
+        x = self.widget.winfo_rootx() + 20
+        y = self.widget.winfo_rooty() + 20
+        self.tipwindow = tw = tk.Toplevel(self.widget)
+        tw.wm_overrideredirect(True)
+        tw.geometry(f"+{x}+{y}")
+        label = tk.Label(
+            tw,
+            text=self.text,
+            background="#ffffe0",
+            relief="solid",
+            borderwidth=1,
+            font=("Segoe UI", 9)
+        )
+        label.pack(ipadx=5, ipady=3)
+
+    def hide_tip(self, event=None):
+        if self.tipwindow:
+            self.tipwindow.destroy()
+            self.tipwindow = None
+
+# MAIN APPLICATION
+class BreakEvenApp(tb.Window):
+
+    def __init__(self):
+        super().__init__(themename="flatly")
+
+        self.title("Break-even Analysis Tool – Notion Glass Edition")
+        self.geometry("1250x750")
+        self.configure(padx=0, pady=0)
+
+        # COLORS
+        self.bg = "#f6f6f6"
+        self.card = "#ffffff"
+        self.border = "#e2e2e2"
+
+        # VARIABLES
+        self.price = tk.DoubleVar(value=20)
+        self.vc = tk.DoubleVar(value=8)
+        self.fc = tk.DoubleVar(value=5000)
+        self.output = tk.DoubleVar(value=500)
+
+        # Prevent analysis from running before widgets exist
+        self.analysis_ready = False
+
+        # LAYOUT
+        self.create_sidebar()
+        self.create_pages()
+
+        self.show_frame(self.page_about)
+
+    # Sidebar
+    def create_sidebar(self):
+        sidebar = tk.Frame(self, bg=self.card, width=240, highlightbackground=self.border, highlightthickness=1)
+        sidebar.pack(side="left", fill="y")
+
+        title = tk.Label(
+            sidebar, text="📘 Break-even Tool",
+            bg=self.card, font=("Segoe UI Semibold", 15), anchor="w"
+        )
+        title.pack(padx=20, pady=25, anchor="w")
+
+        def btn(text, command):
+            b = tk.Button(
+                sidebar, text=text, command=command,
+                font=("Segoe UI", 11), bg=self.card, relief="flat",
+                anchor="w", padx=20
+            )
+            b.pack(fill="x", pady=4)
+            return b
+
+        btn("📘 About the Analysis", lambda: self.show_frame(self.page_about))
+        btn("📊 Break-even Calculator", lambda: self.show_frame(self.page_tool))
+        btn("📈 Scenario Analysis", lambda: self.show_frame(self.page_analysis))
+
+    # Main Pages
+    def create_pages(self):
+        self.page_about = tk.Frame(self, bg=self.bg)
+        self.page_tool = tk.Frame(self, bg=self.bg)
+        self.page_analysis = tk.Frame(self, bg=self.bg)
+
+        for frame in (self.page_about, self.page_tool, self.page_analysis):
+            frame.place(relx=0.19, rely=0, relwidth=0.81, relheight=1)
+
+        self.build_about_page()
+        self.build_tool_page()
+        self.build_analysis_page()
+
+
+    def show_frame(self, frame):
+        frame.tkraise()
+        self.update_analysis()  # safe with flag
+
+    # ABOUT PAGE
+    def build_about_page(self):
+        container = tk.Frame(self.page_about, bg=self.bg)
+        container.pack(padx=40, pady=40, fill="both", expand=True)
+
+        title = tk.Label(container, text="📘 Break-even Analysis – Overview",
+                         font=("Segoe UI Semibold", 22), bg=self.bg, anchor="w")
+        title.pack(anchor="w", pady=(0, 20))
+
+        def card(title, text):
+            c = tk.Frame(container, bg=self.card, highlightbackground=self.border, highlightthickness=1)
+            c.pack(fill="x", pady=10)
+            tk.Label(c, text=title, font=("Segoe UI Semibold", 14), bg=self.card).pack(anchor="w", padx=20, pady=(10, 0))
+            tk.Label(c, text=text, font=("Segoe UI", 11), bg=self.card, wraplength=800,
+                     justify="left").pack(anchor="w", padx=20, pady=10)
+
+        card("What is Break-even Analysis?",
+             "Break-even analysis determines when revenue equals total costs — the moment "
+             "a business transitions from loss to profit.")
+
+        card("Why It Matters in Business",
+             "It supports pricing, budgeting, forecasting, product launches, capacity planning, "
+             "investment decisions, and operational risk assessment.")
+
+        card("How to Interpret the Results",
+             "A low break-even indicates less risk. A high margin of safety means protection "
+             "against downturns. Contribution margin reveals how each unit contributes to covering fixed costs.")
+
+    # BREAK-EVEN TOOL PAGE
+    def build_tool_page(self):
+
+        wrapper = tk.Frame(self.page_tool, bg=self.bg)
+        wrapper.pack(padx=40, pady=30, fill="both", expand=True)
+
+        grid = tk.Frame(wrapper, bg=self.bg)
+        grid.pack(fill="x")
+
+        # LEFT CARD – INPUT SLIDERS
+        input_card = tk.Frame(grid, bg=self.card, highlightbackground=self.border, highlightthickness=1)
+        input_card.grid(row=0, column=0, padx=10, pady=10, sticky="nsew")
+
+        tk.Label(input_card, text="Input Parameters", font=("Segoe UI Semibold", 14),
+                 bg=self.card).pack(pady=15)
+
+        def add_slider(label, var, min_, max_):
+            frame = tk.Frame(input_card, bg=self.card)
+            frame.pack(fill="x", padx=20, pady=10)
+
+            lbl = tk.Label(frame, text=label, font=("Segoe UI", 11), bg=self.card)
+            lbl.pack(anchor="w")
+
+            Tooltip(lbl, f"Adjust the {label.lower()} to see changes.")
+
+            ttk.Scale(frame, from_=min_, to=max_, variable=var,
+                      command=lambda e: self.update_outputs(),
+                      orient="horizontal").pack(fill="x", pady=5)
+
+        add_slider("Price per Unit (€)", self.price, 1, 200)
+        add_slider("Variable Cost per Unit (€)", self.vc, 0.1, 150)
+        add_slider("Total Fixed Costs (€)", self.fc, 100, 50000)
+        add_slider("Units Sold (for Profit Calc)", self.output, 1, 20000)
+
+        # RIGHT CARD – KPIs
+        output_card = tk.Frame(grid, bg=self.card, highlightbackground=self.border, highlightthickness=1)
+        output_card.grid(row=0, column=1, padx=10, pady=10, sticky="nsew")
+
+        tk.Label(output_card, text="Key Metrics", font=("Segoe UI Semibold", 14),
+                 bg=self.card).pack(pady=15)
+
+        self.kpi_be_units = tk.Label(output_card, bg=self.card, font=("Segoe UI", 11))
+        self.kpi_be_units.pack(pady=5)
+
+        self.kpi_be_rev = tk.Label(output_card, bg=self.card, font=("Segoe UI", 11))
+        self.kpi_be_rev.pack(pady=5)
+
+        self.kpi_cm = tk.Label(output_card, bg=self.card, font=("Segoe UI", 11))
+        self.kpi_cm.pack(pady=5)
+
+        self.kpi_mos = tk.Label(output_card, bg=self.card, font=("Segoe UI", 11))
+        self.kpi_mos.pack(pady=5)
+
+        self.kpi_profit = tk.Label(output_card, bg=self.card, font=("Segoe UI", 11))
+        self.kpi_profit.pack(pady=5)
+
+        self.kpi_dol = tk.Label(output_card, bg=self.card, font=("Segoe UI", 11))
+        self.kpi_dol.pack(pady=5)
+
+        # GRAPH CARD
+        graph_card = tk.Frame(wrapper, bg=self.card, highlightbackground=self.border, highlightthickness=1)
+        graph_card.pack(fill="both", expand=True, pady=10)
+
+        tk.Label(graph_card, text="Cost-Volume-Profit Diagram",
+                 font=("Segoe UI Semibold", 14), bg=self.card).pack(pady=10)
+
+        self.fig, self.ax = plt.subplots(figsize=(7, 4), dpi=100)
+        self.canvas = FigureCanvasTkAgg(self.fig, master=graph_card)
+        self.canvas.get_tk_widget().pack(fill="both", expand=True)
+
+        self.update_outputs()
+
+    # SCENARIO ANALYSIS PAGE
+    def build_analysis_page(self):
+
+        wrapper = tk.Frame(self.page_analysis, bg=self.bg)
+        wrapper.pack(padx=40, pady=30, fill="both", expand=True)
+
+        title = tk.Label(
+            wrapper,
+            text="📈 Scenario Analysis – Automated Insights",
+            bg=self.bg,
+            font=("Segoe UI Semibold", 20),
+            anchor="w"
+        )
+        title.pack(anchor="w", pady=(0, 20))
+
+        # DIAGNOSTIC CARD
+        diag_card = tk.Frame(wrapper, bg=self.card, highlightbackground=self.border, highlightthickness=1)
+        diag_card.pack(fill="x", pady=10)
+
+        tk.Label(diag_card, text="Diagnostic Summary", font=("Segoe UI Semibold", 14),
+                 bg=self.card).pack(anchor="w", padx=20, pady=(10, 5))
+
+        self.lbl_diag = tk.Label(diag_card, text="", bg=self.card, justify="left",
+                                 wraplength=800, font=("Segoe UI", 11))
+        self.lbl_diag.pack(anchor="w", padx=20, pady=10)
+
+        # RECOMMENDATIONS CARD
+        rec_card = tk.Frame(wrapper, bg=self.card, highlightbackground=self.border, highlightthickness=1)
+        rec_card.pack(fill="x", pady=10)
+
+        tk.Label(rec_card, text="Recommended Actions", font=("Segoe UI Semibold", 14),
+                 bg=self.card).pack(anchor="w", padx=20, pady=(10, 5))
+
+        self.lbl_rec = tk.Label(rec_card, text="", bg=self.card, justify="left",
+                                wraplength=800, font=("Segoe UI", 11))
+        self.lbl_rec.pack(anchor="w", padx=20, pady=10)
+
+        # WHAT IF CARD
+        whatif_card = tk.Frame(wrapper, bg=self.card, highlightbackground=self.border, highlightthickness=1)
+        whatif_card.pack(fill="x", pady=10)
+
+        tk.Label(whatif_card, text="What-If Simulations", font=("Segoe UI Semibold", 14),
+                 bg=self.card).pack(anchor="w", padx=20, pady=(10, 5))
+
+        self.lbl_whatif = tk.Label(whatif_card, text="", bg=self.card, justify="left",
+                                   wraplength=900, font=("Segoe UI", 11))
+        self.lbl_whatif.pack(anchor="w", padx=20, pady=10)
+
+        # NOW ANALYSIS CAN RUN SAFELY
+        self.analysis_ready = True
+        self.update_analysis()
+
+    # CALCULATIONS + GRAPH
+    def update_outputs(self):
+
+        P = self.price.get()
+        VC = self.vc.get()
+        FC = self.fc.get()
+        Q = self.output.get()
+
+        CM = P - VC
+        if P <= VC:
+            be_units = float("inf")
+            mos = 0
+        else:
+            be_units = FC / CM
+            mos = max((CM / P) * 100, 0)
+
+        be_rev = be_units * P
+        profit = CM * Q - FC
+        dol = (CM * Q) / max((CM * Q - FC), 1)
+
+        # KPIs
+        self.kpi_be_units.config(text=f"Break-even Units: {be_units:,.2f}")
+        self.kpi_be_rev.config(text=f"Break-even Revenue: €{be_rev:,.2f}")
+        self.kpi_cm.config(text=f"Contribution Margin: €{CM:.2f}")
+        self.kpi_mos.config(text=f"Margin of Safety: {mos:.2f}%")
+        self.kpi_profit.config(text=f"Profit at {int(Q)} units: €{profit:,.2f}")
+        self.kpi_dol.config(text=f"Degree of Operating Leverage: {dol:.2f}")
+
+        # GRAPH
+        self.ax.clear()
+
+        x = np.linspace(0, max(be_units * 2, 100), 120)
+        revenue = P * x
+        cost = FC + VC * x
+        profit_line = revenue - cost
+
+        self.ax.plot(x, revenue, label="Revenue", linewidth=2.2)
+        self.ax.plot(x, cost, label="Total Costs", linewidth=2.2)
+        self.ax.plot(x, profit_line, label="Profit Line", linestyle="--", alpha=0.6)
+
+        self.ax.axvline(be_units, color="gray", linestyle="--")
+        self.ax.scatter([be_units], [be_rev], color="red")
+
+        self.ax.set_xlabel("Units Sold")
+        self.ax.set_ylabel("€")
+        self.ax.legend()
+        self.ax.grid(alpha=0.2)
+
+        self.canvas.draw()
+
+        # Update the analysis page
+        self.update_analysis()
+
+    # AUTOMATIC SCENARIO ANALYSIS ENGINE
+    def update_analysis(self):
+
+        if not self.analysis_ready:
+            return
+
+        try:
+            P = self.price.get()
+        except tk.TclError:
+            return
+
+        VC = self.vc.get()
+        FC = self.fc.get()
+        Q = self.output.get()
+
+        CM = P - VC
+        if P <= VC:
+            be_units = float("inf")
+            mos = 0
+        else:
+            be_units = FC / CM
+            mos = max((CM / P) * 100, 0)
+
+        profit = CM * Q - FC
+        dol = (CM * Q) / max((CM * Q - FC), 1)
+
+        # 1️⃣ DIAGNOSTICS
+        if be_units > 10000 or CM < 5:
+            status = "🔴 HIGH RISK"
+            msg_status = (
+                "The break-even point is extremely high or the contribution margin is very low.\n"
+                "The business is operating with a thin margin and high fixed-cost pressure."
+            )
+        elif mos < 25 or dol > 4:
+            status = "🟡 MODERATE RISK"
+            msg_status = (
+                "Your margin of safety is moderate and the firm is sensitive to volume changes.\n"
+                "Operational leverage is elevated, increasing exposure to demand fluctuations."
+            )
+        else:
+            status = "🟢 HEALTHY"
+            msg_status = (
+                "The business shows a healthy margin and manageable fixed-cost burden.\n"
+                "Operating leverage and risk exposure are within acceptable ranges."
+            )
+
+        diag_text = (
+            f"Scenario Classification: {status}\n\n"
+            f"- Break-even Units: {be_units:,.2f}\n"
+            f"- Contribution Margin: €{CM:.2f}\n"
+            f"- Margin of Safety: {mos:.2f}%\n"
+            f"- Profit at {int(Q)} units: €{profit:,.2f}\n"
+            f"- Degree of Operating Leverage: {dol:.2f}\n\n"
+            f"{msg_status}"
+        )
+
+        self.lbl_diag.config(text=diag_text)
+
+        # 2️⃣ RECOMMENDATIONS
+        rec_list = []
+
+        if CM < 8:
+            rec_list.append("• Consider increasing price or reducing variable cost to improve margin.")
+        if be_units > 5000:
+            rec_list.append("• Break-even is high — evaluate if fixed costs can be reduced.")
+        if mos < 20:
+            rec_list.append("• Margin of safety is low — explore ways to improve contribution margin.")
+        if dol > 5:
+            rec_list.append("• High operating leverage — diversify or stabilize volume.")
+        if profit < 0:
+            rec_list.append("• Current output does not generate profit — increase volume or reduce fixed costs.")
+
+        if not rec_list:
+            rec_list = ["• The current scenario appears optimized and financially robust."]
+
+        self.lbl_rec.config(text="\n".join(rec_list))
+
+        # 3️⃣ WHAT IF
+        P2 = P * 1.10
+        VC2 = VC * 0.90
+        Q2 = Q * 1.20
+
+        be_p2 = FC / (P2 - VC) if P2 > VC else float("inf")
+        be_vc2 = FC / (P - VC2) if P > VC2 else float("inf")
+        profit_q2 = (CM * Q2 - FC)
+
+        whatif_text = (
+            "PRICE +10%\n"
+            f"→ New Break-even: {be_p2:,.2f} units\n\n"
+            "VARIABLE COST –10%\n"
+            f"→ New Break-even: {be_vc2:,.2f} units\n\n"
+            "VOLUME +20%\n"
+            f"→ New Projected Profit: €{profit_q2:,.2f}"
+        )
+
+        self.lbl_whatif.config(text=whatif_text)
+
+# RUN APP
+if __name__ == "__main__":
+    app = BreakEvenApp()
+    app.mainloop()
